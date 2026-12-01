@@ -2,12 +2,12 @@ package mil.nga.giat.mage.form.edit.dialog
 
 import android.os.Bundle
 import android.view.*
-import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
+import android.widget.CheckedTextView
 import android.widget.ListView
+import android.widget.TextView
 import androidx.appcompat.widget.SearchView
-import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.DialogFragment
@@ -22,15 +22,22 @@ class SelectFieldDialog : DialogFragment() {
     fun onSelect(choices: List<String>)
   }
 
+  private sealed class Row {
+    data class Header(val label: String) : Row()
+    data class Item(val value: String) : Row()
+  }
+
   private lateinit var binding: DialogSelectFieldBinding
-  private lateinit var adapter: ArrayAdapter<String>
+  private lateinit var adapter: ChoiceAdapter
 
   private var title: String? = null
   private var multi: Boolean = false
 
   private var choices: List<String> = ArrayList()
+  private var recentChoices: List<String> = ArrayList()
   private var selectedChoices: MutableList<String> = ArrayList()
   private var filteredChoices = ArrayList<String>()
+  private var query: String = ""
 
   var listener: SelectFieldDialogListener? = null
 
@@ -39,14 +46,21 @@ class SelectFieldDialog : DialogFragment() {
     private const val MULTI_SELECT_KEY = "MULTI_SELECT_KEY"
     private const val VALUE_KEY = "VALUE_KEY"
     private const val CHOICES_KEY = "CHOICES_KEY"
+    private const val RECENT_CHOICES_KEY = "RECENT_CHOICES_KEY"
 
-    fun newInstance(title: String, choices: List<String>, value: String?): SelectFieldDialog {
+    fun newInstance(
+      title: String,
+      choices: List<String>,
+      value: String?,
+      recentChoices: List<String> = emptyList()
+    ): SelectFieldDialog {
       val fragment = SelectFieldDialog()
       val bundle = Bundle()
       bundle.putString(TITLE_KEY, title)
       bundle.putBoolean(MULTI_SELECT_KEY, false)
       bundle.putString(VALUE_KEY, value)
       bundle.putStringArray(CHOICES_KEY, choices.toTypedArray())
+      bundle.putStringArray(RECENT_CHOICES_KEY, recentChoices.toTypedArray())
 
       fragment.setStyle(STYLE_NO_TITLE, 0)
       fragment.isCancelable = false
@@ -55,13 +69,19 @@ class SelectFieldDialog : DialogFragment() {
       return fragment
     }
 
-    fun newInstance(title: String, choices: List<String>, value: List<String>?): SelectFieldDialog {
+    fun newInstance(
+      title: String,
+      choices: List<String>,
+      value: List<String>?,
+      recentChoices: List<String> = emptyList()
+    ): SelectFieldDialog {
       val fragment = SelectFieldDialog()
       val bundle = Bundle()
       bundle.putString(TITLE_KEY, title)
       bundle.putBoolean(MULTI_SELECT_KEY, true)
       bundle.putStringArray(VALUE_KEY, value?.toTypedArray())
       bundle.putStringArray(CHOICES_KEY, choices.toTypedArray())
+      bundle.putStringArray(RECENT_CHOICES_KEY, recentChoices.toTypedArray())
 
       fragment.setStyle(STYLE_NO_TITLE, 0)
       fragment.isCancelable = false
@@ -81,6 +101,8 @@ class SelectFieldDialog : DialogFragment() {
     if (choices != null) {
       this.choices = choices.asList()
     }
+
+    recentChoices = arguments?.getStringArray(RECENT_CHOICES_KEY)?.asList() ?: emptyList()
 
     multi = arguments?.getBoolean(MULTI_SELECT_KEY, false) ?: false
     if (multi) {
@@ -136,49 +158,31 @@ class SelectFieldDialog : DialogFragment() {
 
     filteredChoices.addAll(choices)
 
-    if (multi) {
-      adapter = ArrayAdapter(
-        requireContext(),
-        android.R.layout.simple_list_item_multiple_choice,
-        filteredChoices
-      )
-      binding.listView.adapter = adapter
-      binding.listView.choiceMode = ListView.CHOICE_MODE_MULTIPLE
-    } else {
-      adapter = ArrayAdapter(
-        requireContext(),
-        android.R.layout.simple_list_item_single_choice,
-        filteredChoices
-      )
-      binding.listView.adapter = adapter
-      binding.listView.choiceMode = ListView.CHOICE_MODE_SINGLE
-    }
+    adapter = ChoiceAdapter(buildRows())
+    binding.listView.adapter = adapter
+    binding.listView.choiceMode = ListView.CHOICE_MODE_NONE
 
     if (selectedChoices.isNotEmpty()) {
-      checkSelected()
       binding.selectedChoices.text = getSelectedChoicesString(selectedChoices)
     }
 
-    binding.listView.setOnItemClickListener { adapterView, _, position, _ ->
-      val selectedItem = adapterView.getItemAtPosition(position) as String
+    binding.listView.setOnItemClickListener { _, _, position, _ ->
+      val row = adapter.getItem(position) as? Row.Item ?: return@setOnItemClickListener
+      val selectedItem = row.value
 
       if (multi) {
-        if (binding.listView.isItemChecked(position)) {
-          if (!selectedChoices.contains(selectedItem)) {
-            selectedChoices.add(selectedItem)
-          }
+        if (selectedChoices.contains(selectedItem)) {
+          selectedChoices.remove(selectedItem)
         } else {
-          if (selectedChoices.contains(selectedItem)) {
-            selectedChoices.remove(selectedItem)
-          }
+          selectedChoices.add(selectedItem)
         }
+        adapter.notifyDataSetChanged()
+        binding.selectedChoices.text = getSelectedChoicesString(selectedChoices)
       } else {
         selectedChoices.clear()
         selectedChoices.add(selectedItem)
         save()
       }
-
-      binding.selectedChoices.text = getSelectedChoicesString(selectedChoices)
     }
 
     binding.searchView.isIconified = false
@@ -208,23 +212,30 @@ class SelectFieldDialog : DialogFragment() {
     binding.clear.setOnClickListener { clearSelected() }
   }
 
+  private fun buildRows(): List<Row> {
+    val rows = mutableListOf<Row>()
+
+    if (query.isEmpty()) {
+      val validRecentChoices = recentChoices.filter { filteredChoices.contains(it) }
+      if (validRecentChoices.isNotEmpty()) {
+        rows.add(Row.Header(getString(R.string.recent_choices)))
+        validRecentChoices.forEach { rows.add(Row.Item(it)) }
+        rows.add(Row.Header(getString(R.string.all_choices)))
+      }
+    }
+
+    filteredChoices.forEach { rows.add(Row.Item(it)) }
+
+    return rows
+  }
+
   private fun getSelectedChoicesString(choices: List<String>): String {
     return choices.joinToString(", ")
   }
 
-  private fun checkSelected() {
-    for (count in selectedChoices.indices) {
-      val index = filteredChoices.indexOf(selectedChoices[count])
-      if (index != -1) {
-        binding.listView.setItemChecked(index, true)
-      }
-    }
-  }
-
   private fun clearSelected() {
-    binding.listView.clearChoices()
-    binding.listView.invalidateViews()
     selectedChoices.clear()
+    adapter.notifyDataSetChanged()
     binding.selectedChoices.text = ""
 
     if (!multi) {
@@ -239,7 +250,7 @@ class SelectFieldDialog : DialogFragment() {
   }
 
   private fun onSearchTextChanged(text: String) {
-    val context = context ?: return
+    query = text
 
     filteredChoices.clear()
 
@@ -252,16 +263,51 @@ class SelectFieldDialog : DialogFragment() {
       }
     }
 
-    if (multi) {
-      binding.listView.adapter =
-        ArrayAdapter(context, android.R.layout.simple_list_item_multiple_choice, filteredChoices)
-      binding.listView.choiceMode = ListView.CHOICE_MODE_MULTIPLE
-    } else {
-      binding.listView.adapter =
-        ArrayAdapter(context, android.R.layout.simple_list_item_single_choice, filteredChoices)
-      binding.listView.choiceMode = ListView.CHOICE_MODE_SINGLE
+    adapter.updateRows(buildRows())
+  }
+
+  private inner class ChoiceAdapter(private var rows: List<Row>) : BaseAdapter() {
+
+    fun updateRows(rows: List<Row>) {
+      this.rows = rows
+      notifyDataSetChanged()
     }
 
-    checkSelected()
+    override fun getCount() = rows.size
+
+    override fun getItem(position: Int): Row = rows[position]
+
+    override fun getItemId(position: Int) = position.toLong()
+
+    override fun getViewTypeCount() = 2
+
+    override fun getItemViewType(position: Int) = if (rows[position] is Row.Header) 0 else 1
+
+    override fun isEnabled(position: Int) = rows[position] is Row.Item
+
+    override fun areAllItemsEnabled() = rows.none { it is Row.Header }
+
+    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+      return when (val row = rows[position]) {
+        is Row.Header -> {
+          val view = convertView ?: LayoutInflater.from(parent.context)
+            .inflate(R.layout.list_item_choice_header, parent, false)
+          view.findViewById<TextView>(R.id.header_label).text = row.label
+          view
+        }
+        is Row.Item -> {
+          val layout = if (multi) {
+            android.R.layout.simple_list_item_multiple_choice
+          } else {
+            android.R.layout.simple_list_item_single_choice
+          }
+          val view = (convertView?.takeIf { it is CheckedTextView }
+            ?: LayoutInflater.from(parent.context).inflate(layout, parent, false)) as CheckedTextView
+          view.text = row.value
+          view.isChecked = selectedChoices.contains(row.value)
+          view
+        }
+      }
+    }
   }
 }

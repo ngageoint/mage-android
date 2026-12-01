@@ -190,6 +190,8 @@
     <string name="new_password">New Password</string>
     <string name="re_type_new_password">Re-Type New Password</string>
     <string name="update_password">Update Password</string>
+    <string name="recent_choices">Recent</string>
+    <string name="all_choices">All Choices</string>
     <string name="disagree">Disagree</string>
     <string name="agree">Agree</string>
     <string name="multi_event_message">You are part of multiple events. The observations you create and your reported location will be part of the selected event.</string>

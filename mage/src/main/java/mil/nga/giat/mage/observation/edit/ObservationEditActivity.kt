@@ -40,6 +40,7 @@ import mil.nga.giat.mage.form.field.FieldValue
 import mil.nga.giat.mage.form.field.GeometryFieldState
 import mil.nga.giat.mage.form.field.Media
 import mil.nga.giat.mage.form.field.MultiSelectFieldState
+import mil.nga.giat.mage.form.field.RecentChoicePreferences
 import mil.nga.giat.mage.form.field.SelectFieldState
 import mil.nga.giat.mage.network.observation.ObservationTypeAdapter
 import mil.nga.giat.mage.observation.ObservationLocation
@@ -356,6 +357,10 @@ open class ObservationEditActivity : AppCompatActivity() {
     getDocument.launch(arrayOf("*/*"))
   }
 
+  private fun formIdFor(fieldState: FieldState<*, *>): Long? {
+    return viewModel.observationState.value?.forms?.value?.firstOrNull { it.fields.contains(fieldState) }?.definition?.id
+  }
+
   private fun onFieldClick(fieldState: FieldState<*, *>) {
     when(fieldState) {
       is DateFieldState -> {
@@ -386,13 +391,22 @@ open class ObservationEditActivity : AppCompatActivity() {
       }
       is SelectFieldState -> {
         val choices = (fieldState.definition as ChoiceFormField).choices.map { it.title }
-        val dialog = newInstance(fieldState.definition.title, choices, fieldState.answer?.text)
+        val recentChoicePreferences = formIdFor(fieldState)?.let {
+          RecentChoicePreferences(this, it, fieldState.definition.name)
+        }
+        val dialog = newInstance(
+          fieldState.definition.title,
+          choices,
+          fieldState.answer?.text,
+          recentChoicePreferences?.getRecentChoices() ?: emptyList()
+        )
         dialog.listener = object : SelectFieldDialog.SelectFieldDialogListener {
           override fun onSelect(choices: List<String>) {
             if (choices.isEmpty()) {
               fieldState.answer = null
             } else {
               fieldState.answer = FieldValue.Text(choices[0])
+              recentChoicePreferences?.addRecentChoices(choices)
             }
           }
         }
@@ -400,13 +414,22 @@ open class ObservationEditActivity : AppCompatActivity() {
       }
       is MultiSelectFieldState -> {
         val choices = (fieldState.definition as ChoiceFormField).choices.map { it.title }
-        val dialog = newInstance(fieldState.definition.title, choices, fieldState.answer?.choices)
+        val recentChoicePreferences = formIdFor(fieldState)?.let {
+          RecentChoicePreferences(this, it, fieldState.definition.name)
+        }
+        val dialog = newInstance(
+          fieldState.definition.title,
+          choices,
+          fieldState.answer?.choices,
+          recentChoicePreferences?.getRecentChoices() ?: emptyList()
+        )
         dialog.listener = object : SelectFieldDialog.SelectFieldDialogListener {
           override fun onSelect(choices: List<String>) {
             if (choices.isEmpty()) {
               fieldState.answer = null
             } else {
               fieldState.answer = FieldValue.Multi(choices)
+              recentChoicePreferences?.addRecentChoices(choices)
             }
           }
         }
