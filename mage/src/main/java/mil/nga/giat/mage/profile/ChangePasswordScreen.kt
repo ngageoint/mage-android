@@ -213,7 +213,7 @@ private fun PasswordField(
             IconButton(onClick = { isVisible = !isVisible }) {
                Icon(
                   if (isVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                  contentDescription = if (isVisible) "Hide password" else "Show password"
+                  contentDescription = if (isVisible) stringResource(R.string.hide_password) else stringResource(R.string.show_password)
                )
             }
          },
