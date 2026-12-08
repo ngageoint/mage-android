@@ -34,9 +34,9 @@ class MapRepository @Inject constructor(
    private fun getMapType(preferences: SharedPreferences): MapType {
       return when (preferences.getInt(application.getString(R.string.baseLayerKey), GoogleMap.MAP_TYPE_NORMAL)) {
          GoogleMap.MAP_TYPE_NORMAL -> MapType.NORMAL
-         GoogleMap.MAP_TYPE_SATELLITE -> MapType.NORMAL
-         GoogleMap.MAP_TYPE_TERRAIN -> MapType.NORMAL
-         GoogleMap.MAP_TYPE_HYBRID -> MapType.NORMAL
+         GoogleMap.MAP_TYPE_SATELLITE -> MapType.SATELLITE
+         GoogleMap.MAP_TYPE_TERRAIN -> MapType.TERRAIN
+         GoogleMap.MAP_TYPE_HYBRID -> MapType.HYBRID
          else -> MapType.NONE
       }
    }
