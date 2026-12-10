@@ -9,6 +9,7 @@ import mil.nga.geopackage.validate.GeoPackageValidate
 import mil.nga.giat.mage.map.cache.CacheProvider
 import mil.nga.giat.mage.sdk.utils.MediaUtility
 import java.io.File
+import java.io.IOException
 
 class CacheUtils(
    private val context: Context,
@@ -26,8 +27,10 @@ class CacheUtils(
       // Get a cache directory to write to
       val cacheDirectory = getApplicationCacheDirectory(context)
 
-      // Get the Uri display name, which should be the file name with extension
-      var name = MediaUtility.getDisplayName(context, uri, path)
+      // Get the Uri display name, which should be the file name with extension.
+      // The display name may come from an untrusted content provider, so strip any
+      // directory components (e.g. "../") and keep just the file name itself.
+      var name = File(MediaUtility.getDisplayName(context, uri, path)).name
 
       // If no extension, add a GeoPackage extension
       if (GeoPackageIOUtils.getFileExtension(File(name)) == null) {
@@ -36,6 +39,21 @@ class CacheUtils(
 
       // Verify that the file is a cache file by its extension
       val cacheFile = File(cacheDirectory, name)
+
+      val resolvedParent = try {
+         cacheFile.canonicalFile.parentFile
+      } catch (e: IOException) {
+         null
+      }
+      val resolvedCacheDirectory = try {
+         cacheDirectory.canonicalFile
+      } catch (e: IOException) {
+         null
+      }
+      if (resolvedParent == null || resolvedParent != resolvedCacheDirectory) {
+         return
+      }
+
       if (isCacheFile(cacheFile)) {
          if (cacheFile.exists()) {
             cacheFile.delete()
