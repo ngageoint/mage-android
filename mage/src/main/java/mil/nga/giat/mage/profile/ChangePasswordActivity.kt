@@ -15,11 +15,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import com.google.gson.JsonObject
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.CoroutineScope
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import mil.nga.giat.mage.di.SessionController
 import mil.nga.giat.mage.R
 import mil.nga.giat.mage.data.datasource.user.UserLocalDataSource
@@ -27,6 +27,7 @@ import mil.nga.giat.mage.data.repository.user.UserRepository
 import mil.nga.giat.mage.login.LoginActivity
 import mil.nga.giat.mage.login.PasswordStrengthFragment
 import mil.nga.giat.mage.sdk.exceptions.UserException
+import okhttp3.ResponseBody
 import org.apache.commons.lang3.StringUtils
 import retrofit2.Response
 import javax.inject.Inject
@@ -118,13 +119,15 @@ class ChangePasswordActivity : AppCompatActivity() {
          return
       }
 
-      CoroutineScope(Dispatchers.IO).launch {
+      lifecycleScope.launch {
          try {
-            val response = userRepository.changePassword(
-               username,
-               password.text.toString(),
-               newPassword.text.toString(),
-               newPasswordConfirm.text.toString())
+            val response = withContext(Dispatchers.IO) {
+               userRepository.changePassword(
+                  username,
+                  password.text.toString(),
+                  newPassword.text.toString(),
+                  newPasswordConfirm.text.toString())
+            }
 
             if (response.isSuccessful) {
                onSuccess()
@@ -132,6 +135,7 @@ class ChangePasswordActivity : AppCompatActivity() {
                onError(response)
             }
          } catch (e: Exception) {
+            Log.e(LOG_NAME, "Error changing password", e)
             onError(null)
          }
 
@@ -153,7 +157,7 @@ class ChangePasswordActivity : AppCompatActivity() {
       dialog.show()
    }
 
-   private fun onError(response: Response<JsonObject>?) {
+   private fun onError(response: Response<ResponseBody>?) {
       if (response == null) {
          val dialog = AlertDialog.Builder(this)
             .setTitle("No connection")
