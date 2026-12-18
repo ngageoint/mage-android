@@ -41,5 +41,8 @@ fun MageTheme3(
   )
 }
 
+val ColorScheme.onSurfaceEmphasis: Color @Composable
+  get() = onSurface.copy(alpha = 0.87f)
+
 val ColorScheme.onSurfaceDisabled: Color @Composable
   get() = onSurface.copy(alpha = 0.40f)
